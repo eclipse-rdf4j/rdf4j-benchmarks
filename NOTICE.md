@@ -1,7 +1,7 @@
 <!--
 Copyright (c) 2026 Eclipse RDF4J contributors.
 SPDX-License-Identifier: BSD-3-Clause
-AI Disclosure: This file was largely generated with OpenAI ChatGPT.
+AI Disclosure: This file was largely generated with OpenAI ChatGPT and Claude Code (Claude Opus 5.5).
 -->
 
 # Notices for Eclipse RDF4J Benchmarks
@@ -17,7 +17,23 @@ Copyright is held by the respective authors or their employers. See the source f
 
 First-party material is made available under the [Eclipse Distribution License v1.0](https://www.eclipse.org/org/documents/edl-v10/), SPDX identifier **BSD-3-Clause**. The full text is in [LICENSE](LICENSE).
 
-This initial repository does not bundle third-party benchmark code or datasets. External material retains its own license. Contributions that redistribute third-party material must retain its notices and follow the [Eclipse IP due diligence process](https://www.eclipse.org/projects/handbook/#ip).
+External material retains its own license. Contributions that redistribute third-party material must retain its notices and follow the [Eclipse IP due diligence process](https://www.eclipse.org/projects/handbook/#ip).
+
+## Third-party content
+
+- **Berlin SPARQL Benchmark (BSBM) query templates.** `workload-bsbm/src/main/resources/org/eclipse/rdf4j/benchmarks/workload/bsbm/explore/query*.txt` and `querymix.txt` come from the BSBM tools (https://sourceforge.net/projects/bsbmtools/, SVN r81) and are licensed under the Apache License, Version 2.0. See the `NOTICE.md` in that directory. The Java test driver in `workload-bsbm` is a new implementation; it contains no BSBM tools code. `scripts/bsbm-generate.sh` downloads and runs the bsbmtools 0.2 data generator (GPL-3.0) at the user's request; it is not redistributed.
+- **Migrated RDF4J code and queries.** `workload-themes` and `workload-datagovbe` contain code and queries from the Eclipse RDF4J repository (BSD-3-Clause). Each file records the commit it was taken from.
+
+## Data (not redistributed)
+
+Datasets are downloaded at run time from the URLs in `datasets.lock`, and are not part of this repository:
+
+- `datagovbe`: based on https://github.com/Fedict/dcat (CC0 1.0 and potentially CC-BY-2.0), as modified in the Eclipse RDF4J repository.
+- `bsbm-100`: BSBM data from the BSBM data generator, as stored in the Eclipse RDF4J repository.
+
+## Build and test dependencies
+
+The benchmarks use the Java Microbenchmark Harness (JMH, https://github.com/openjdk/jmh), licensed under GPL-2.0-only WITH Classpath-exception-2.0. JMH is a build and run-time dependency of the benchmark runner only; it is not redistributed in source form.
 
 ## Trademarks
 
