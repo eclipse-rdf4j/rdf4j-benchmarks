@@ -53,7 +53,9 @@ class BsbmQueryGeneratorTest {
 				add(h, product, iri(V + "productFeature"), iri(I + "ProductFeature" + (p + f)));
 			}
 			add(h, iri(I + "dataFromVendor1/Offer" + p), RDF.TYPE, iri(V + "Offer"));
-			add(h, iri(I + "dataFromRatingSite1/Review" + p), RDF.TYPE, iri(V + "Review"));
+			// older BSBM data types reviews as bsbm:Review, the bsbmtools 0.2 generator as rev:Review
+			add(h, iri(I + "dataFromRatingSite1/Review" + p), RDF.TYPE,
+					iri(p % 2 == 0 ? V + "Review" : BsbmDataIndex.REV + "Review"));
 		}
 		h.endRDF();
 	});

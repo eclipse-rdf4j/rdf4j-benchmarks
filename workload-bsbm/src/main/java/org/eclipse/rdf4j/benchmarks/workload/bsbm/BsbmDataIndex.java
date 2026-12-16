@@ -36,6 +36,7 @@ final class BsbmDataIndex {
 
 	static final String VOCABULARY = "http://www4.wiwiss.fu-berlin.de/bizer/bsbm/v01/vocabulary/";
 	static final String INSTANCES = "http://www4.wiwiss.fu-berlin.de/bizer/bsbm/v01/instances/";
+	static final String REV = "http://purl.org/stuff/rev#";
 
 	private static final Comparator<IRI> BY_STRING = Comparator.comparing(IRI::stringValue);
 
@@ -73,6 +74,8 @@ final class BsbmDataIndex {
 		private final IRI productClass = iri("Product");
 		private final IRI offerClass = iri("Offer");
 		private final IRI reviewClass = iri("Review");
+		/** The class of reviews in data from the bsbmtools 0.2 generator; older BSBM data uses bsbm:Review. */
+		private final IRI revReviewClass = org.eclipse.rdf4j.model.util.Values.iri(REV + "Review");
 		private final IRI productFeature = iri("productFeature");
 
 		private final Set<IRI> productTypes = new HashSet<>();
@@ -96,7 +99,7 @@ final class BsbmDataIndex {
 					products.add(i);
 				} else if (type.equals(offerClass) && s instanceof IRI i) {
 					offers.add(i);
-				} else if (type.equals(reviewClass) && s instanceof IRI i) {
+				} else if ((type.equals(reviewClass) || type.equals(revReviewClass)) && s instanceof IRI i) {
 					reviews.add(i);
 				} else if (type.stringValue().startsWith(INSTANCES + "ProductType")) {
 					instanceTypes.computeIfAbsent(s, k -> new ArrayList<>(4)).add(type);
