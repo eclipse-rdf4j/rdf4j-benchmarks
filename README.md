@@ -59,6 +59,9 @@ The harness keeps three things apart:
 | `bsbm-explore:file?path=…` | Any dataset from the BSBM data generator | as above | as above |
 | `bsbm-bi:bsbm-100`, `bsbm-bi:file?path=…` | as above | BSBM Business Intelligence `q1`–`q8` and `mix` (15-query BI mixes) | Cross-store comparison |
 | `bsbm-explore-update:file?path=…&updates=…` | A generated dataset and its update dataset | Mix `explore-update` only (5 updates, then the 25-query Explore mix); runs with `mix` | Same store content after the run on every target |
+| `sparqloscope:bsbm-100` | BSBM, 100 products (pinned download) | 104 Sparqloscope queries, one per SPARQL feature (joins, OPTIONAL, MINUS, EXISTS, UNION, GROUP BY, property paths, string, numeric and date functions, filters, result sizes) | Cross-store comparison |
+| `sparqloscope:bsbm-10000?path=…` | BSBM, 10,000 products (3.5 M statements) from `scripts/bsbm-generate.sh 10000`, checked against the query set's checksum | 105 Sparqloscope queries | Cross-store comparison |
+| `sparqloscope:file?queries=…&path=…` | Any dataset | A query set written by `scripts/sparqloscope-generate.sh` | Cross-store comparison |
 
 Every BSBM workload also has a query mix (`explore`, `bi`, `explore-update`) for the `mix` command. The Java driver
 fills in the template parameters from the dataset itself, following the rules of the original BSBM test driver
@@ -70,9 +73,38 @@ bsbmtools 0.2 (GPL-3.0, checksum-pinned, not part of this repository) into the c
 and Update mix uses two). The generator is deterministic: the same arguments give the same files.
 
 Queries that are not part of the routine set run only when selected with `--queries` (for example `q6` of BSBM, which
-is not in the official Explore mix, and four very slow `datagovbe` queries: `long-chain`, which exceeds the default
-query timeout on NativeStore and LmdbStore, `common-themes`, `particularly-large-join-surface` and
-`wild-card-chain-with-common-ends`).
+is not in the official Explore mix, `exists-join-3-chain-2` of `sparqloscope:bsbm-10000` (see below), and four very
+slow `datagovbe` queries: `long-chain`, which exceeds the default query timeout on NativeStore and LmdbStore,
+`common-themes`, `particularly-large-join-surface` and `wild-card-chain-with-common-ends`).
+
+### Sparqloscope
+
+[Sparqloscope](https://github.com/ad-freiburg/sparqloscope) (Apache-2.0) generates about 100 queries for a given
+dataset, each exercising one SPARQL feature in isolation. It picks the predicates, resources and values for its query
+templates by running queries against a SPARQL endpoint, so a query set fits only the dataset it was generated for: each
+set records the dataset's SHA-256 checksum, and the workload refuses other data.
+
+The query sets in `workload-sparqloscope` are committed; running them needs neither QLever nor Python.
+`scripts/sparqloscope-generate.sh <dataset> <name>` regenerates a set: it indexes the dataset with QLever in Docker
+(Linux, host network), runs the Sparqloscope generator against it, and writes the set with its checksum and the pinned
+Sparqloscope commit and QLever image. Two runs give the same file. `scripts/sparqloscope/query-templates.patch` casts
+three percentile offsets to integers, which current QLever versions need, and QLever runs with `strip-columns=false`
+so that the generator's internal SERVICE results keep working.
+
+With 100 products, one template is skipped (its threshold needs at least 1,000 joined rows), and many queries finish
+in milliseconds. 10,000 products (3.5 million statements) is the suggested size for comparing stores: it loads into MemoryStore
+in about 20 s, and the whole set runs in about 40 s on MemoryStore, 3.5 min on NativeStore and 1 min on LmdbStore
+(RDF4J 6.1.0, `-Xmx12g`, one validation pass, without the query below).
+
+`exists-join-3-chain-2` runs on `bsbm-10000` only when selected: with RDF4J 6.1.0 it exceeds the 120 s query timeout on
+all three stores. The join optimizer orders the patterns inside `FILTER EXISTS` as if the outer variable were unbound,
+and scans all `rdfs:label` statements for each of the 212,000 outer rows.
+
+Compared with QLever on `bsbm-100`, RDF4J gives the same result for 98 of the 104 queries. The six differences are
+not RDF4J errors: `SAMPLE` may return any value; RDF4J orders strings by code point for `MIN`, as SPARQL specifies;
+RDF4J leaves `SUM` over booleans unbound (a type error in SPARQL), where QLever counts `true` as 1; and QLever treats
+the prefix in `REGEX(?o, "^C")` case-insensitively, so the three `regex-prefix-*` queries, chosen by QLever to match
+many labels, match none on RDF4J.
 
 ### Validation
 
@@ -155,6 +187,7 @@ for all options.
 | `workload-themes` | Theme generator and query catalog, migrated from RDF4J `testsuites/benchmark-common` |
 | `workload-datagovbe` | Store `QueryBenchmark` queries, migrated from RDF4J |
 | `workload-bsbm` | BSBM Explore, BI and Update query templates and the Java test driver |
+| `workload-sparqloscope` | Sparqloscope query sets for BSBM data, generated with `scripts/sparqloscope-generate.sh` |
 | `report` | Markdown comparison of result files |
 | `runner-scenario` | Load and readiness timing, query mixes with concurrent clients (QMpH) |
 | `runner-jmh` | JMH benchmarks and the `rdf4j-benchmarks.jar` command line |
