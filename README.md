@@ -1,16 +1,129 @@
 <!--
 Copyright (c) 2026 Eclipse RDF4J contributors.
 SPDX-License-Identifier: BSD-3-Clause
-AI Disclosure: This file was largely generated with OpenAI ChatGPT.
+AI Disclosure: This file was largely generated with OpenAI ChatGPT and Claude Code (Claude Opus 5.5).
 -->
 
 # Eclipse RDF4J Benchmarks
 
-This repository is for reproducible benchmarks of [Eclipse RDF4J](https://rdf4j.org/), including data loading, query evaluation, and storage and update performance.
+Reproducible, comparable benchmarks for [Eclipse RDF4J](https://rdf4j.org/) stores. The same workloads run against
+MemoryStore, NativeStore and LmdbStore. Each query's result is checked before it is measured, and results are written
+in one JSON format that can be compared across stores and across RDF4J versions. The plan is tracked in
+[#3](https://github.com/eclipse-rdf4j/rdf4j-benchmarks/issues/3); this is phase 1.
 
-The repository is being set up. It does not yet contain a benchmark runner, datasets, or results, so there is nothing to build or run here yet. The RDF4J framework and its existing test suites are in the [main RDF4J repository](https://github.com/eclipse-rdf4j/rdf4j).
+Nothing in this repository is published as a Maven artifact.
 
-When adding a benchmark, document how to fetch its inputs, which versions were tested, how to run it, and how to check the result. Record loading, readiness, and query timings separately when they matter. Pin external inputs by version and checksum instead of committing large data archives.
+## Quick start
+
+Requirements: JDK 25 (RDF4J 6.x is compiled for Java 25) and Maven 3.9.
+
+```bash
+mvn package -DskipTests
+java -jar runner-jmh/target/rdf4j-benchmarks.jar list
+java -jar runner-jmh/target/rdf4j-benchmarks.jar run \
+    --targets memory,native,lmdb \
+    --workloads 'bsbm-explore:bsbm-100;datagovbe'
+```
+
+`run` loads each workload's data into every target, checks every query's result, measures the queries with JMH,
+and writes `results/run-<timestamp>.json` plus a Markdown comparison table (`.md`) next to it.
+
+The RDF4J version under test is a build property. Build once per version to compare versions:
+
+```bash
+mvn package -DskipTests -Drdf4j.version=6.2.0-M4      # or a locally installed 6.2.0-SNAPSHOT
+cp runner-jmh/target/rdf4j-benchmarks.jar rdf4j-benchmarks-6.2.0-M4.jar
+java -jar rdf4j-benchmarks-6.2.0-M4.jar run --label 6.2.0-M4 --targets lmdb --workloads bsbm-explore --out results/m4.json
+java -jar rdf4j-benchmarks-6.1.0.jar     run --label 6.1.0    --targets lmdb --workloads bsbm-explore --out results/610.json
+java -jar rdf4j-benchmarks-6.2.0-M4.jar compare results/610.json results/m4.json --baseline '6.1.0 / lmdb'
+```
+
+## Concepts
+
+The harness keeps three things apart:
+
+- A **workload** is a dataset plus queries. Each query has an expected result where one is known. Workloads are named
+  by a spec `name[:variant][?option=value&...]`.
+- A **target** is a store under test, named by a spec such as `lmdb?forceSync=true&tripleIndexes=spoc,posc`. Options
+  are passed to the store's (or its config's) setters, so every setting of the RDF4J version under test is
+  available. Workloads use only the RDF4J `Repository` API, so a SPARQL endpoint can be added later as another
+  target.
+- A **runner** executes workloads on targets: the JMH runner for per-query measurements and bulk loading.
+
+| Workload | Data | Queries | Validation |
+|---|---|---|---|
+| `themes:<theme>` | Generated themes from RDF4J's `ThemeDataSetGenerator`. Default `data=all`: all themes in one store (14.8 M statements, as RDF4J's `ThemeQueryBenchmark` does); `data=theme`: the theme alone | 13 catalog queries `q0`–`q12` per theme | Expected row counts and `?count` values from the catalog, and cross-store comparison |
+| `datagovbe` | Belgian DCAT catalogue (pinned download) | The queries of the RDF4J store `QueryBenchmark` classes | Cross-store comparison |
+| `bsbm-explore:bsbm-100` | BSBM data, 100 products (pinned download) | BSBM Explore `q1`–`q12` (each run with `instances` parameter sets per operation) and `mix` (`mixes` full 25-query Explore mixes per operation, reported as QMpH) | Cross-store comparison |
+| `bsbm-explore:file?path=…` | Any dataset from the BSBM data generator | as above | as above |
+
+Larger BSBM datasets can be generated with the official generator: `scripts/bsbm-generate.sh 10000` downloads
+bsbmtools 0.2 (GPL-3.0, checksum-pinned, not part of this repository) into the cache and writes `dataset.nt`.
+
+Queries that are not part of the routine set run only when selected with `--queries` (for example `q6` of BSBM, which
+is not in the official Explore mix, and three very slow `datagovbe` queries).
+
+### Validation
+
+Before anything is measured, every query runs once on every target:
+
+- If the query declares an expected row count or `?count` value, the result must match it.
+- Every target's result must equal the result of the first target given, which is the reference. Results are
+  compared by row count and an order-independent hash in which blank node labels are ignored.
+- If two results differ only in which rows a `LIMIT`/`OFFSET` selected among ties, the difference is reported as a
+  warning (`DIFFERS_UNDER_LIMIT`), not a failure.
+
+Queries that fail validation or exceed `--query-timeout` (default 120 s) are not measured, and the run exits with
+code 3. Use `--allow-invalid` to measure them anyway, or `--fail-on-invalid` to measure nothing if any query fails.
+
+### Fairness
+
+- Every operation opens a connection, prepares the query and reads every value of the result.
+- All forked JVMs get the same heap (`--heap`, default 4g).
+- Load measurements insert from an in-memory copy of the dataset, so parsing and generating the data are not timed.
+- Effective store settings, the RDF4J and Java versions, the CPU and memory are recorded with each run. See
+  [docs/results-schema.md](docs/results-schema.md).
+- On-disk stores are loaded once and reused by later trials and runs. The cache key is the target spec, the dataset
+  checksum and the RDF4J version. Queries never modify the data. Clear the cache (`<cache>/stores`) when the on-disk
+  format of a SNAPSHOT build changes, or use `--no-store-cache`.
+
+## Data
+
+Pinned datasets are listed in [datasets.lock](datasets.lock) with their URL and SHA-256 checksum. They are downloaded
+on first use into `~/.cache/rdf4j-benchmarks` (set `-Drdf4j.benchmarks.cache=DIR` or `RDF4J_BENCHMARKS_CACHE` to
+change this) and verified before use. To work offline, pass a local copy with
+`-Drdf4j.benchmarks.dataset.<id>=/path/to/file`; it is verified against the same checksum. Data files are never
+committed.
+
+## Commands
+
+```
+java -jar rdf4j-benchmarks.jar list     [--workloads W]
+java -jar rdf4j-benchmarks.jar validate --targets T --workloads W [--queries Q] [--query-timeout S] [--out FILE]
+java -jar rdf4j-benchmarks.jar run      --targets T --workloads W [--queries Q] [--load] [--forks N]
+                                        [--warmup N] [--warmup-time 2s] [--iterations N] [--time 2s]
+                                        [--heap 4g] [--jvm-args "..."] [--label NAME] [--out FILE]
+java -jar rdf4j-benchmarks.jar compare  FILE... [--baseline COLUMN] [--out FILE.md]
+```
+
+Separate several specs with `,`, or with `;` after a spec that has options. Run `java -jar rdf4j-benchmarks.jar help`
+for all options.
+
+## Modules
+
+| Module | Contents |
+|---|---|
+| `bench-core` | Workload model, target SPI, query execution, result fingerprints, validation, results schema, dataset cache |
+| `bench-targets-sail` | `memory`, `native`, `lmdb` targets |
+| `workload-themes` | Theme generator and query catalog, migrated from RDF4J `testsuites/benchmark-common` |
+| `workload-datagovbe` | Store `QueryBenchmark` queries, migrated from RDF4J |
+| `workload-bsbm` | BSBM Explore query templates and the Java test driver |
+| `report` | Markdown comparison of result files |
+| `runner-jmh` | JMH benchmarks and the `rdf4j-benchmarks.jar` command line |
+
+New workloads and targets are registered with `java.util.ServiceLoader` (`WorkloadProvider`, `TargetProvider`).
+
+## Links
 
 - [Eclipse RDF4J project](https://projects.eclipse.org/projects/technology.rdf4j) and [documentation](https://rdf4j.org/documentation/)
 - [Report a benchmark issue](https://github.com/eclipse-rdf4j/rdf4j-benchmarks/issues)

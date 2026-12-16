@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Eclipse RDF4J contributors.
+# SPDX-License-Identifier: BSD-3-Clause
+# AI Disclosure: This file was largely generated with Claude Code (Claude Opus 5.5).
+#
+# Pinned external datasets. Data is downloaded on first use into the dataset cache
+# (default ~/.cache/rdf4j-benchmarks, override with -Drdf4j.benchmarks.cache=DIR or
+# RDF4J_BENCHMARKS_CACHE) and verified against the SHA-256 checksum before use.
+# Data files are never committed to this repository.
+#
+# Columns (whitespace separated): id  sha256  url
+#
+# datagovbe: Belgian open data catalogue (DCAT), based on https://github.com/Fedict/dcat
+#   (CC0 1.0 and potentially CC-BY-2.0), with modifications by the RDF4J project.
+datagovbe  676a0733ffebea68003f5f7a78f0db2cf54a5fcc2a9ebc74e0edf5953251bdd2  https://raw.githubusercontent.com/eclipse-rdf4j/rdf4j/a38de98a967b3c371fa5c7fc9795bd4656eb1819/testsuites/benchmark-common/src/main/resources/benchmarkFiles/datagovbe-valid.ttl.gz
+# bsbm-100: Berlin SPARQL Benchmark data, 100 products, generated with the BSBM data generator.
+bsbm-100   95ffd2539a8fde80f6cfff25e6d7b19e93074d520a30c95667c620413f76fb4a  https://raw.githubusercontent.com/eclipse-rdf4j/rdf4j/a38de98a967b3c371fa5c7fc9795bd4656eb1819/testsuites/benchmark-common/src/main/resources/benchmarkFiles/bsbm-100.ttl.gz

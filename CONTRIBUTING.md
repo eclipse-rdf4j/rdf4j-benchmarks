@@ -1,7 +1,7 @@
 <!--
 Copyright (c) 2026 Eclipse RDF4J contributors.
 SPDX-License-Identifier: BSD-3-Clause
-AI Disclosure: This file was largely generated with OpenAI ChatGPT.
+AI Disclosure: This file was largely generated with OpenAI ChatGPT and Claude Code (Claude Opus 5.5).
 -->
 
 # Contributing to Eclipse RDF4J Benchmarks
@@ -22,4 +22,4 @@ Use the [benchmark issue tracker](https://github.com/eclipse-rdf4j/rdf4j-benchma
 
 Record the engine revision, input versions and checksums, machine and storage setup, important configuration, the commands to run, and the expected results or correctness checks. Identify third-party code and data and their license and provenance. Follow the [Eclipse AI guidelines](https://www.eclipse.org/projects/handbook/#ai) when applicable.
 
-There is no build or runner yet. Add runnable instructions when introducing one.
+Build and test with `mvn verify` (JDK 25). New workloads implement `WorkloadProvider` and new stores implement `TargetProvider` in `bench-core`. Register them with `java.util.ServiceLoader`, and declare expected results where they are known. Pin external datasets in `datasets.lock` instead of committing them. See the [README](README.md) for the concepts and commands.
