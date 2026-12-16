@@ -31,7 +31,8 @@ public final class DatagovbeWorkloadProvider implements WorkloadProvider {
 
 	/**
 	 * Expected row counts, observed identically on MemoryStore, NativeStore and LmdbStore with RDF4J 6.1.0. Not
-	 * pinned: {@code long-chain} (times out on the on-disk stores) and the three slow queries.
+	 * pinned: {@code long-chain} and the three slow queries. They run only when selected: {@code long-chain} exceeds
+	 * the default 120 s query timeout on NativeStore and LmdbStore.
 	 */
 	private static final List<Entry> ENTRIES = List.of(
 			new Entry("query1", "group-by", true, 5L),
@@ -41,7 +42,7 @@ public final class DatagovbeWorkloadProvider implements WorkloadProvider {
 			new Entry("query8-pathexpression2", "property-path", true, 11767L),
 			new Entry("zero-or-more", "property-path", true, 30L),
 			new Entry("different-datasets-with-similar-distributions", "join", true, 196L),
-			new Entry("long-chain", "join", true, null),
+			new Entry("long-chain", "join", false, null),
 			new Entry("lots-of-optional", "optional", true, 67371L),
 			new Entry("nested-optionals", "optional", true, 8L),
 			new Entry("optional-lhs-filter", "optional", true, 34904L),
