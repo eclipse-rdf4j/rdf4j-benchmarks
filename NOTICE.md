@@ -21,7 +21,7 @@ External material retains its own license. Contributions that redistribute third
 
 ## Third-party content
 
-- **Berlin SPARQL Benchmark (BSBM) query templates.** `workload-bsbm/src/main/resources/org/eclipse/rdf4j/benchmarks/workload/bsbm/explore/query*.txt` and `querymix.txt` come from the BSBM tools (https://sourceforge.net/projects/bsbmtools/, SVN r81) and are licensed under the Apache License, Version 2.0. See the `NOTICE.md` in that directory. The Java test driver in `workload-bsbm` is a new implementation; it contains no BSBM tools code. `scripts/bsbm-generate.sh` downloads and runs the bsbmtools 0.2 data generator (GPL-3.0) at the user's request; it is not redistributed.
+- **Berlin SPARQL Benchmark (BSBM) query templates.** The query templates, parameter descriptions and query mixes in `workload-bsbm/src/main/resources/org/eclipse/rdf4j/benchmarks/workload/bsbm/` (`explore/`, `bi/`, `update/`) come from the BSBM tools (https://sourceforge.net/projects/bsbmtools/, SVN r81) and are licensed under the Apache License, Version 2.0. See the `NOTICE.md` in that directory. The Java test driver in `workload-bsbm` is a new implementation; it contains no BSBM tools code. `scripts/bsbm-generate.sh` downloads and runs the bsbmtools 0.2 data generator (GPL-3.0) at the user's request; it is not redistributed.
 - **Migrated RDF4J code and queries.** `workload-themes` and `workload-datagovbe` contain code and queries from the Eclipse RDF4J repository (BSD-3-Clause). Each file records the commit it was taken from.
 
 ## Data (not redistributed)

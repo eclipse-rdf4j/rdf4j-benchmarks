@@ -1,1 +1,3 @@
-org.eclipse.rdf4j.benchmarks.workload.bsbm.BsbmExploreWorkloadProvider
+org.eclipse.rdf4j.benchmarks.workload.bsbm.BsbmWorkloadProviders$Explore
+org.eclipse.rdf4j.benchmarks.workload.bsbm.BsbmWorkloadProviders$Bi
+org.eclipse.rdf4j.benchmarks.workload.bsbm.BsbmWorkloadProviders$ExploreUpdate

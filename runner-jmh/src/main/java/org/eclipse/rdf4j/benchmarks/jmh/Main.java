@@ -63,10 +63,15 @@ public final class Main {
 			            Validate, then measure with JMH, then write a JSON report and a Markdown comparison
 			  compare   FILE... [--baseline COLUMN] [--out FILE.md]
 			            Compare targets within one report, or runs (e.g. RDF4J versions) across reports
+			  load      --targets T --workloads W [--repeat N] [--out FILE]
+			            Bulk-load each workload's data into fresh stores; time load, commit, readiness, reopen
+			  mix       --targets T --workloads W [--mix IDS] [--clients 1,4] [--warmup N] [--runs N] [--out FILE]
+			            Run query mixes (e.g. BSBM) with concurrent clients in this JVM and report QMpH
 
 			Specs:
 			  targets    memory | native | lmdb, with setter options: lmdb?forceSync=true&tripleIndexes=spoc,posc
 			  workloads  themes:library | datagovbe | bsbm-explore:bsbm-100?instances=20 | bsbm-explore:file?path=...
+			             bsbm-bi:bsbm-100 | bsbm-explore-update:file?path=dataset.nt&updates=dataset_update.nt
 			  Separate several specs with ',' or ';' (use ';' after a spec with options).
 			  The first target is the reference for cross-target result validation.
 			  --queries  default (default) | all | ids, e.g. q1,q2 or q* (applies to every workload)
@@ -87,6 +92,18 @@ public final class Main {
 			  --store-cache DIR     Reuse loaded on-disk stores across trials and runs
 			                        (default <cache>/stores; --no-store-cache to disable)
 
+			load options:
+			  --repeat N            Loads per target and workload (default 3); never uses the store cache
+
+			mix options:
+			  --mix IDS             Mixes to run (default: every mix of the workload), e.g. explore, bi
+			  --clients N,...       Concurrent clients; one run per count (default 1)
+			  --warmup N            Unmeasured mixes before measuring (default 50, as BSBM)
+			  --runs N              Measured mixes (default 500, as BSBM)
+			  --query-timeout S     Per-operation timeout in seconds (default 120, 0 = none)
+			  --label, --out, --store-cache, --no-store-cache as for run
+			  Mixes that modify data run on a private copy of the loaded store. Set the heap with java -Xmx.
+
 			Data is downloaded into ~/.cache/rdf4j-benchmarks (override: -Drdf4j.benchmarks.cache=DIR).
 			""";
 
@@ -105,6 +122,8 @@ public final class Main {
 		case "validate" -> validateCommand(args);
 		case "run" -> run(args);
 		case "compare" -> compare(args);
+		case "load" -> ScenarioCommands.load(args);
+		case "mix" -> ScenarioCommands.mix(args);
 		default -> {
 			System.err.println("Unknown command '" + command + "'\n\n" + USAGE);
 			yield 64;
@@ -177,7 +196,7 @@ public final class Main {
 		}
 	}
 
-	private static void configureStoreCache(Args args) {
+	static void configureStoreCache(Args args) {
 		String dir = args.get("store-cache", null);
 		if (args.flag("no-store-cache")) {
 			System.clearProperty(LoadedTarget.STORE_CACHE_PROPERTY);
@@ -206,6 +225,10 @@ public final class Main {
 		for (String workloadId : session.workloads) {
 			Workload workload = Workloads.create(workloadId);
 			List<QuerySpec> queries = workload.select(session.querySelection);
+			if (queries.isEmpty()) {
+				log("Workload " + workloadId + " has no queries to validate (its mixes run with the mix command)");
+				continue;
+			}
 			Map<String, Map<String, Validator.Outcome>> outcomes = new LinkedHashMap<>();
 			for (String target : session.targets) {
 				log("Validating " + workloadId + " on " + target + " (" + queries.size() + " queries)");
@@ -401,7 +424,7 @@ public final class Main {
 		return 0;
 	}
 
-	private static Map<String, String> settings(Args args) {
+	static Map<String, String> settings(Args args) {
 		Map<String, String> settings = new TreeMap<>(args.all());
 		String cache = System.getProperty(LoadedTarget.STORE_CACHE_PROPERTY);
 		if (cache != null) {
@@ -410,7 +433,7 @@ public final class Main {
 		return settings;
 	}
 
-	private static String defaultOut(String prefix) {
+	static String defaultOut(String prefix) {
 		return "results/" + prefix + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
 				+ ".json";
 	}
@@ -425,7 +448,7 @@ public final class Main {
 		return s.replaceAll("[^A-Za-z0-9._-]", "_");
 	}
 
-	private static void log(String message) {
+	static void log(String message) {
 		System.err.println("[rdf4j-benchmarks] " + message);
 	}
 }

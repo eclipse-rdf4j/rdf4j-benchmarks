@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,11 +29,13 @@ import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.query.parser.sparql.SPARQLParser;
 import org.eclipse.rdf4j.rio.RDFHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BsbmQueryGeneratorTest {
 
 	private static final String V = BsbmDataIndex.VOCABULARY;
 	private static final String I = BsbmDataIndex.INSTANCES;
+	private static final String COUNTRIES = "http://downlode.org/rdf/iso-3166/countries#";
 
 	/** Two leaf types under a root; ten products with features, plus offers and reviews. */
 	static final GeneratedDataset TINY_BSBM = new GeneratedDataset("tiny-bsbm", "tiny-bsbm/v1", h -> {
@@ -56,7 +58,11 @@ class BsbmQueryGeneratorTest {
 			// older BSBM data types reviews as bsbm:Review, the bsbmtools 0.2 generator as rev:Review
 			add(h, iri(I + "dataFromRatingSite1/Review" + p), RDF.TYPE,
 					iri(p % 2 == 0 ? V + "Review" : BsbmDataIndex.REV + "Review"));
+			add(h, iri(I + "dataFromRatingSite1/Reviewer" + p), iri(V + "country"),
+					iri(COUNTRIES + (p <= 7 ? "US" : "DE")));
 		}
+		add(h, iri(I + "dataFromProducer1/Producer1"), RDF.TYPE, iri(V + "Producer"));
+		add(h, iri(I + "dataFromProducer1/Producer1"), iri(V + "country"), iri(COUNTRIES + "GB"));
 		h.endRDF();
 	});
 
@@ -68,10 +74,8 @@ class BsbmQueryGeneratorTest {
 		h.handleStatement(Values.getValueFactory().createStatement(s, p, o));
 	}
 
-	static String template(int q) throws IOException {
-		try (InputStream in = BsbmExploreWorkloadProvider.class.getResourceAsStream("explore/query" + q + ".txt")) {
-			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-		}
+	static BsbmTemplate template(int q) {
+		return BsbmTemplate.load("explore", q);
 	}
 
 	@Test
@@ -82,13 +86,17 @@ class BsbmQueryGeneratorTest {
 		assertEquals(10, index.offers.size());
 		assertEquals(10, index.reviews.size());
 		assertTrue(index.words.contains("common"));
+		assertEquals(List.of(List.of(iri(I + "ProductType1")), List.of(iri(I + "ProductType2"), iri(I + "ProductType3"))),
+				index.typesByLevel);
+		assertEquals(List.of(iri(I + "dataFromProducer1/Producer1")), index.producers);
+		assertEquals(List.of(iri(COUNTRIES + "DE"), iri(COUNTRIES + "GB"), iri(COUNTRIES + "US")), index.countries);
 	}
 
 	@Test
 	void instantiatesEveryTemplateIntoValidSparql() throws IOException {
 		BsbmDataIndex index = BsbmDataIndex.build(TINY_BSBM);
 		BsbmQueryGenerator generator = new BsbmQueryGenerator(index, 808080L);
-		for (int q = 1; q <= BsbmExploreWorkloadProvider.QUERY_COUNT; q++) {
+		for (int q = 1; q <= BsbmWorkloadProviders.Explore.QUERY_COUNT; q++) {
 			String query = generator.instantiate(template(q));
 			assertFalse(query.matches("(?s).*%[A-Za-z0-9]+%.*"), "unreplaced placeholder in Q" + q);
 			new SPARQLParser().parseQuery(query, null);
@@ -122,7 +130,7 @@ class BsbmQueryGeneratorTest {
 	@Test
 	void isDeterministicPerSeed() throws IOException {
 		BsbmDataIndex index = BsbmDataIndex.build(TINY_BSBM);
-		String t = template(1);
+		BsbmTemplate t = template(1);
 		assertEquals(new BsbmQueryGenerator(index, 5).instantiate(t), new BsbmQueryGenerator(index, 5).instantiate(t));
 		BsbmQueryGenerator g = new BsbmQueryGenerator(index, 5);
 		Set<String> distinct = new HashSet<>();
@@ -148,5 +156,74 @@ class BsbmQueryGeneratorTest {
 			h.endRDF();
 		});
 		assertThrows(IllegalArgumentException.class, () -> BsbmDataIndex.build(empty));
+	}
+
+	@Test
+	void instantiatesEveryBiTemplateIntoValidSparql() {
+		BsbmDataIndex index = BsbmDataIndex.build(TINY_BSBM);
+		BsbmQueryGenerator generator = new BsbmQueryGenerator(index, 808080L);
+		for (int q = 1; q <= BsbmWorkloadProviders.Bi.QUERY_COUNT; q++) {
+			for (int i = 0; i < 20; i++) {
+				String query = generator.instantiate(BsbmTemplate.load("bi", q));
+				assertFalse(query.matches("(?s).*%[A-Za-z0-9_]+%.*"), "unreplaced placeholder in BI Q" + q);
+				new SPARQLParser().parseQuery(query, null);
+			}
+		}
+	}
+
+	@Test
+	void drawsConsecutiveMonthsAndTypesOfTheRequestedLevels() {
+		BsbmDataIndex index = BsbmDataIndex.build(TINY_BSBM);
+		BsbmQueryGenerator generator = new BsbmQueryGenerator(index, 3L);
+		Pattern dates = Pattern.compile("\"(\\d{4}-\\d{2}-\\d{2})\"\\^\\^");
+		Set<String> types = new HashSet<>();
+		for (int i = 0; i < 50; i++) {
+			String q3 = generator.instantiate(BsbmTemplate.load("bi", 3));
+			Matcher m = dates.matcher(q3);
+			Set<java.time.LocalDate> found = new java.util.TreeSet<>();
+			while (m.find()) {
+				found.add(java.time.LocalDate.parse(m.group(1)));
+			}
+			List<java.time.LocalDate> months = List.copyOf(found);
+			assertEquals(3, months.size(), q3);
+			assertEquals(months.get(0).plusDays(28), months.get(1));
+			assertEquals(months.get(0).plusDays(56), months.get(2));
+			assertFalse(months.get(0).isBefore(BsbmQueryGenerator.PUBLISH_DATE_MIN));
+			assertFalse(months.get(0).isAfter(BsbmQueryGenerator.PUBLISH_DATE_MIN.plusDays(309)));
+
+			// BI Q4 uses ProductTypeRangeURI_1_0_lvleq: levels 1 to the deepest, so never the root
+			Matcher t = Pattern.compile("<(" + Pattern.quote(I) + "ProductType\\d+)>")
+					.matcher(generator.instantiate(BsbmTemplate.load("bi", 4)));
+			assertTrue(t.find());
+			types.add(t.group(1));
+		}
+		assertEquals(Set.of(I + "ProductType2", I + "ProductType3"), types);
+	}
+
+	@Test
+	void readsUpdateTransactionsInOrder(@TempDir Path dir) throws IOException {
+		Path updates = dir.resolve("dataset_update.nt");
+		Files.writeString(updates, """
+				<urn:a> <urn:p> "1" .
+				#__SEP__
+				<urn:b> <urn:p> "2" .
+				<urn:b> <urn:q> "3" .
+				#__SEP__
+				""");
+		assertEquals(2, BsbmUpdateStream.countTransactions(updates));
+		BsbmDataIndex index = BsbmDataIndex.build(TINY_BSBM);
+		try (BsbmUpdateStream stream = new BsbmUpdateStream(updates)) {
+			BsbmQueryGenerator generator = new BsbmQueryGenerator(index, 1L, stream);
+			BsbmTemplate insert = BsbmTemplate.load("update", 1);
+			assertTrue(insert.isUpdate());
+			String first = generator.instantiate(insert);
+			new SPARQLParser().parseUpdate(first, null);
+			assertTrue(first.contains("<urn:a>") && !first.contains("<urn:b>"), first);
+			assertTrue(generator.instantiate(insert).contains("<urn:b> <urn:q> \"3\""));
+			assertThrows(IllegalStateException.class, () -> generator.instantiate(insert));
+			String delete = generator.instantiate(BsbmTemplate.load("update", 2));
+			new SPARQLParser().parseUpdate(delete, null);
+			assertTrue(delete.contains("/Offer"), delete);
+		}
 	}
 }

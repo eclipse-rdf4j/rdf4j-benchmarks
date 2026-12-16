@@ -28,6 +28,10 @@ AI Disclosure: This file was largely generated with Claude Code (Claude Opus 5.5
 		</dependency>
 		<dependency>
 			<groupId>${project.groupId}</groupId>
+			<artifactId>rdf4j-benchmarks-runner-scenario</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>${project.groupId}</groupId>
 			<artifactId>rdf4j-benchmarks-targets-sail</artifactId>
 		</dependency>
 		<dependency>

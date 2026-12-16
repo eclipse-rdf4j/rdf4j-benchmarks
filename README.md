@@ -9,7 +9,7 @@ AI Disclosure: This file was largely generated with OpenAI ChatGPT and Claude Co
 Reproducible, comparable benchmarks for [Eclipse RDF4J](https://rdf4j.org/) stores. The same workloads run against
 MemoryStore, NativeStore and LmdbStore. Each query's result is checked before it is measured, and results are written
 in one JSON format that can be compared across stores and across RDF4J versions. The plan is tracked in
-[#3](https://github.com/eclipse-rdf4j/rdf4j-benchmarks/issues/3); this is phase 1.
+[#3](https://github.com/eclipse-rdf4j/rdf4j-benchmarks/issues/3).
 
 Nothing in this repository is published as a Maven artifact.
 
@@ -48,7 +48,8 @@ The harness keeps three things apart:
   are passed to the store's (or its config's) setters, so every setting of the RDF4J version under test is
   available. Workloads use only the RDF4J `Repository` API, so a SPARQL endpoint can be added later as another
   target.
-- A **runner** executes workloads on targets: the JMH runner for per-query measurements and bulk loading.
+- A **runner** executes workloads on targets: the JMH runner for per-query measurements and bulk loading, and the
+  scenario runner for load and readiness times and for query mixes with concurrent clients (QMpH).
 
 | Workload | Data | Queries | Validation |
 |---|---|---|---|
@@ -56,9 +57,17 @@ The harness keeps three things apart:
 | `datagovbe` | Belgian DCAT catalogue (pinned download) | The queries of the RDF4J store `QueryBenchmark` classes | Cross-store comparison |
 | `bsbm-explore:bsbm-100` | BSBM data, 100 products (pinned download) | BSBM Explore `q1`–`q12` (each run with `instances` parameter sets per operation) and `mix` (`mixes` full 25-query Explore mixes per operation, reported as QMpH) | Cross-store comparison |
 | `bsbm-explore:file?path=…` | Any dataset from the BSBM data generator | as above | as above |
+| `bsbm-bi:bsbm-100`, `bsbm-bi:file?path=…` | as above | BSBM Business Intelligence `q1`–`q8` and `mix` (15-query BI mixes) | Cross-store comparison |
+| `bsbm-explore-update:file?path=…&updates=…` | A generated dataset and its update dataset | Mix `explore-update` only (5 updates, then the 25-query Explore mix); runs with `mix` | Same store content after the run on every target |
+
+Every BSBM workload also has a query mix (`explore`, `bi`, `explore-update`) for the `mix` command. The Java driver
+fills in the template parameters from the dataset itself, following the rules of the original BSBM test driver
+(see `BsbmQueryGenerator`); the templates are the original ones (bsbmtools r81, Apache-2.0).
 
 Larger BSBM datasets can be generated with the official generator: `scripts/bsbm-generate.sh 10000` downloads
 bsbmtools 0.2 (GPL-3.0, checksum-pinned, not part of this repository) into the cache and writes `dataset.nt`.
+`scripts/bsbm-generate.sh 10000 <dir> 1000` also writes `dataset_update.nt` with 1,000 update transactions (one Explore
+and Update mix uses two). The generator is deterministic: the same arguments give the same files.
 
 Queries that are not part of the routine set run only when selected with `--queries` (for example `q6` of BSBM, which
 is not in the official Explore mix, and four very slow `datagovbe` queries: `long-chain`, which exceeds the default
@@ -89,6 +98,29 @@ code 3. Use `--allow-invalid` to measure them anyway, or `--fail-on-invalid` to 
   checksum and the RDF4J version. Queries never modify the data. Clear the cache (`<cache>/stores`) when the on-disk
   format of a SNAPSHOT build changes, or use `--no-store-cache`.
 
+## Scenario runner
+
+The `load` and `mix` commands run in the JVM of the command (set the heap with `java -Xmx…`), not in JMH forks.
+
+- `load` loads each workload's data into a fresh store, `--repeat` times per target, and records the time to add the
+  statements, to commit, until the store is ready, and, for on-disk stores, to close and reopen it (cold start).
+- `mix` runs a workload's query mix like the BSBM test driver: `--warmup` unmeasured mixes, then `--runs` measured
+  mixes, taken in turn from one seeded generator by `--clients` concurrent clients, each with its own connection.
+  Every target and every client count runs the same mixes. It reports query mixes per hour (QMpH) and the latency of
+  each query (mean, percentiles), and checks the targets against the first: the total result rows per query and, for
+  mixes with updates, the store content after the run. Mixes with updates run on a private copy of the loaded store.
+
+```bash
+java -Xmx8g -jar runner-jmh/target/rdf4j-benchmarks.jar mix --targets memory,native,lmdb \
+    --workloads 'bsbm-explore:bsbm-100;bsbm-bi:bsbm-100' --clients 1,4,8
+scripts/bsbm-generate.sh 1000 /data/bsbm-1000 200
+java -Xmx8g -jar runner-jmh/target/rdf4j-benchmarks.jar mix --targets native,lmdb --runs 90 --warmup 10 \
+    --workloads 'bsbm-explore-update:file?path=/data/bsbm-1000/dataset.nt&updates=/data/bsbm-1000/dataset_update.nt'
+```
+
+LmdbStore 6.1.0 cannot reopen a store it created (`triple-indexes missing in store.properties file`), so with RDF4J
+6.1.0 `load` reports no reopen time for `lmdb`, and cached LMDB stores are loaded again instead of reused.
+
 ## Data
 
 Pinned datasets are listed in [datasets.lock](datasets.lock) with their URL and SHA-256 checksum. They are downloaded
@@ -106,6 +138,9 @@ java -jar rdf4j-benchmarks.jar run      --targets T --workloads W [--queries Q] 
                                         [--warmup N] [--warmup-time 2s] [--iterations N] [--time 2s]
                                         [--heap 4g] [--jvm-args "..."] [--label NAME] [--out FILE]
 java -jar rdf4j-benchmarks.jar compare  FILE... [--baseline COLUMN] [--out FILE.md]
+java -jar rdf4j-benchmarks.jar load     --targets T --workloads W [--repeat N] [--label NAME] [--out FILE]
+java -jar rdf4j-benchmarks.jar mix      --targets T --workloads W [--mix IDS] [--clients N,...] [--warmup N]
+                                        [--runs N] [--query-timeout S] [--label NAME] [--out FILE]
 ```
 
 Separate several specs with `,`, or with `;` after a spec that has options. Run `java -jar rdf4j-benchmarks.jar help`
@@ -119,8 +154,9 @@ for all options.
 | `bench-targets-sail` | `memory`, `native`, `lmdb` targets |
 | `workload-themes` | Theme generator and query catalog, migrated from RDF4J `testsuites/benchmark-common` |
 | `workload-datagovbe` | Store `QueryBenchmark` queries, migrated from RDF4J |
-| `workload-bsbm` | BSBM Explore query templates and the Java test driver |
+| `workload-bsbm` | BSBM Explore, BI and Update query templates and the Java test driver |
 | `report` | Markdown comparison of result files |
+| `runner-scenario` | Load and readiness timing, query mixes with concurrent clients (QMpH) |
 | `runner-jmh` | JMH benchmarks and the `rdf4j-benchmarks.jar` command line |
 
 New workloads and targets are registered with `java.util.ServiceLoader` (`WorkloadProvider`, `TargetProvider`).

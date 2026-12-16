@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.stream.Stream;
 
@@ -90,6 +91,85 @@ public final class LoadedTarget implements AutoCloseable {
 			target.close();
 			throw e;
 		}
+	}
+
+	/**
+	 * Opens a private, writable copy of the loaded store, for workloads that modify data. With a store cache, the
+	 * cached store is loaded (or reused) and its files are copied into a temporary directory, which is deleted on
+	 * {@link #close()}; otherwise the data is loaded into a fresh temporary store. {@link #loadStats()} is that of the
+	 * underlying load, or {@code null} if the cached store was reused.
+	 */
+	public static LoadedTarget openCopy(String targetSpec, Dataset dataset) {
+		String cache = System.getProperty(STORE_CACHE_PROPERTY);
+		Path storeCache = cache == null || cache.isBlank() ? null : Path.of(cache);
+		boolean persistent;
+		try (BenchmarkTarget probe = Targets.create(targetSpec)) {
+			persistent = probe.isPersistent();
+		}
+		if (storeCache == null || !persistent) {
+			return open(targetSpec, dataset, null);
+		}
+		Path source;
+		LoadStats stats;
+		try (LoadedTarget cached = open(targetSpec, dataset, storeCache)) {
+			source = cached.workDir;
+			stats = cached.loadStats;
+		}
+		BenchmarkTarget target = Targets.create(targetSpec);
+		Path dir = null;
+		try {
+			dir = Files.createTempDirectory("rdf4j-benchmarks-copy-");
+			copyRecursively(source, dir);
+			Files.deleteIfExists(dir.resolve(COMPLETE_MARKER));
+		} catch (IOException e) {
+			target.close();
+			deleteQuietly(dir);
+			throw new UncheckedIOException(e);
+		}
+		try {
+			target.prepare(dir);
+			target.awaitReady();
+			return new LoadedTarget(target, dir, true, stats);
+		} catch (RuntimeException e) {
+			// e.g. a store that cannot reopen its own files; fall back to loading a fresh copy
+			System.err.println("[rdf4j-benchmarks] Cannot open a copy of cached store " + source + " (" + e
+					+ "); loading the data into a fresh store");
+			target.close();
+			deleteQuietly(dir);
+			return open(targetSpec, dataset, null);
+		} catch (Error e) {
+			target.close();
+			deleteQuietly(dir);
+			throw e;
+		}
+	}
+
+	private static void copyRecursively(Path source, Path target) throws IOException {
+		try (Stream<Path> files = Files.walk(source)) {
+			for (Path p : files.toList()) {
+				Path dest = target.resolve(source.relativize(p).toString());
+				if (Files.isDirectory(p)) {
+					Files.createDirectories(dest);
+				} else {
+					Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
+		}
+	}
+
+	private static void deleteQuietly(Path dir) {
+		if (dir != null) {
+			try {
+				deleteRecursively(dir);
+			} catch (IOException e) {
+				System.err.println("[rdf4j-benchmarks] Could not delete " + dir + ": " + e);
+			}
+		}
+	}
+
+	/** The directory holding the store's files. */
+	public Path workDir() {
+		return workDir;
 	}
 
 	public BenchmarkTarget target() {
