@@ -23,6 +23,7 @@ import org.eclipse.rdf4j.benchmarks.core.result.Measurement;
 import org.eclipse.rdf4j.benchmarks.core.result.RunMetadata;
 import org.eclipse.rdf4j.benchmarks.core.result.RunReport;
 import org.eclipse.rdf4j.benchmarks.core.result.ValidationRecord;
+import org.eclipse.rdf4j.benchmarks.core.target.BenchmarkTarget;
 import org.eclipse.rdf4j.benchmarks.core.target.LoadStats;
 import org.eclipse.rdf4j.benchmarks.core.target.LoadedTarget;
 import org.eclipse.rdf4j.benchmarks.core.target.TargetProvider;
@@ -156,6 +157,22 @@ public final class Main {
 			querySelection = args.list("queries");
 			if (targets.isEmpty() || workloads.isEmpty()) {
 				throw new IllegalArgumentException("--targets and --workloads are required");
+			}
+			checkSpecs();
+		}
+
+		/**
+		 * Resolves every target, workload and query selection before anything is loaded, so that a mistyped spec
+		 * fails at once rather than after earlier workloads have run. Workloads are cached, so this adds no work.
+		 */
+		private void checkSpecs() {
+			for (String target : targets) {
+				try (BenchmarkTarget t = Targets.create(target)) {
+					// creating the target checks its options; nothing is prepared yet
+				}
+			}
+			for (String workload : workloads) {
+				Workloads.create(workload).select(querySelection);
 			}
 		}
 	}

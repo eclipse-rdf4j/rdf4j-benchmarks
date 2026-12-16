@@ -61,7 +61,9 @@ Larger BSBM datasets can be generated with the official generator: `scripts/bsbm
 bsbmtools 0.2 (GPL-3.0, checksum-pinned, not part of this repository) into the cache and writes `dataset.nt`.
 
 Queries that are not part of the routine set run only when selected with `--queries` (for example `q6` of BSBM, which
-is not in the official Explore mix, and three very slow `datagovbe` queries).
+is not in the official Explore mix, and four very slow `datagovbe` queries: `long-chain`, which exceeds the default
+query timeout on NativeStore and LmdbStore, `common-themes`, `particularly-large-join-surface` and
+`wild-card-chain-with-common-ends`).
 
 ### Validation
 
