@@ -98,7 +98,8 @@ in about 20 s, and the whole set runs in about 40 s on MemoryStore, 3.5 min on N
 
 `exists-join-3-chain-2` runs on `bsbm-10000` only when selected: with RDF4J 6.1.0 it exceeds the 120 s query timeout on
 all three stores. The join optimizer orders the patterns inside `FILTER EXISTS` as if the outer variable were unbound,
-and scans all `rdfs:label` statements for each of the 212,000 outer rows.
+and scans all `rdfs:label` statements for each of the 212,000 outer rows
+([eclipse-rdf4j/rdf4j#6671](https://github.com/eclipse-rdf4j/rdf4j/issues/6671)).
 
 Compared with QLever on `bsbm-100`, RDF4J gives the same result for 98 of the 104 queries. The six differences are
 not RDF4J errors: `SAMPLE` may return any value; RDF4J orders strings by code point for `MIN`, as SPARQL specifies;
