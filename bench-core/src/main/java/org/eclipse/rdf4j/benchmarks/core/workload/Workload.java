@@ -18,17 +18,44 @@ import java.util.stream.Collectors;
  * @param description short description
  * @param dataset     the data to load into each target
  * @param queries     the queries, in a stable order
+ * @param mixes       query mixes for the scenario runner; may be empty
  */
-public record Workload(String id, String description, Dataset dataset, List<QuerySpec> queries) {
+public record Workload(String id, String description, Dataset dataset, List<QuerySpec> queries,
+		List<MixSpec> mixes) {
+
+	public Workload(String id, String description, Dataset dataset, List<QuerySpec> queries) {
+		this(id, description, dataset, queries, List.of());
+	}
 
 	public Workload {
 		queries = List.copyOf(queries);
+		mixes = List.copyOf(mixes);
+		Set<String> mixIds = new HashSet<>();
+		for (MixSpec m : mixes) {
+			if (!mixIds.add(m.id())) {
+				throw new IllegalArgumentException("Duplicate mix id " + m.id() + " in workload " + id);
+			}
+		}
 		Set<String> ids = new HashSet<>();
 		for (QuerySpec q : queries) {
 			if (!ids.add(q.id())) {
 				throw new IllegalArgumentException("Duplicate query id " + q.id() + " in workload " + id);
 			}
 		}
+	}
+
+	/** The mixes with the given ids, or all mixes for an empty selection. */
+	public List<MixSpec> selectMixes(List<String> selection) {
+		if (selection == null || selection.isEmpty()) {
+			return mixes;
+		}
+		return selection.stream()
+				.map(sel -> mixes.stream()
+						.filter(m -> m.id().equals(sel))
+						.findFirst()
+						.orElseThrow(() -> new IllegalArgumentException("Workload " + id + " has no mix '" + sel
+								+ "'; available: " + mixes.stream().map(MixSpec::id).collect(Collectors.joining(", ")))))
+				.toList();
 	}
 
 	public QuerySpec query(String queryId) {

@@ -22,7 +22,19 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
  * {@code docs/results-schema.md}.
  */
 public record RunReport(int schemaVersion, RunMetadata run, List<LoadRecord> loads,
-		List<ValidationRecord> validations, List<Measurement> measurements) {
+		List<ValidationRecord> validations, List<Measurement> measurements, List<MixRecord> mixRuns) {
+
+	public RunReport {
+		loads = loads == null ? List.of() : List.copyOf(loads);
+		validations = validations == null ? List.of() : List.copyOf(validations);
+		measurements = measurements == null ? List.of() : List.copyOf(measurements);
+		mixRuns = mixRuns == null ? List.of() : List.copyOf(mixRuns);
+	}
+
+	public RunReport(int schemaVersion, RunMetadata run, List<LoadRecord> loads, List<ValidationRecord> validations,
+			List<Measurement> measurements) {
+		this(schemaVersion, run, loads, validations, measurements, List.of());
+	}
 
 	public static final int SCHEMA_VERSION = 1;
 
@@ -51,5 +63,9 @@ public record RunReport(int schemaVersion, RunMetadata run, List<LoadRecord> loa
 
 	public boolean hasValidationFailures() {
 		return validations.stream().anyMatch(v -> v.status().isFailure());
+	}
+
+	public boolean hasMixFailures() {
+		return mixRuns.stream().anyMatch(m -> !"OK".equals(m.status()));
 	}
 }

@@ -1,0 +1,17 @@
+diff --git a/query-templates.yaml b/query-templates.yaml
+index f01da8f..2a7c54c 100644
+--- a/query-templates.yaml
++++ b/query-templates.yaml
+@@ -188,9 +188,9 @@ placeholders:
+       - suffix: _PERCENTILE_NINETYFIVE
+         variable: "?percentile95"
+     query: |
+-      SELECT (floor(COUNT(*) * 0.5) AS ?median)
+-             (floor(COUNT(*) * 0.7) AS ?percentile70)
+-             (floor(COUNT(*) * 0.95) AS ?percentile95) {
++      SELECT (<http://www.w3.org/2001/XMLSchema#integer>(floor(COUNT(*) * 0.5)) AS ?median)
++             (<http://www.w3.org/2001/XMLSchema#integer>(floor(COUNT(*) * 0.7)) AS ?percentile70)
++             (<http://www.w3.org/2001/XMLSchema#integer>(floor(COUNT(*) * 0.95)) AS ?percentile95) {
+         ?s %PREDICATE_LARGE_WITH_NUMERIC% ?o . }
+   - name: VALUE_FOR_NUMERIC_BIN_SEARCH_1
+     description: The median of the numeric values

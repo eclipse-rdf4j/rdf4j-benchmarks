@@ -16,6 +16,7 @@ import java.util.TreeMap;
 
 import org.eclipse.rdf4j.benchmarks.core.result.LoadRecord;
 import org.eclipse.rdf4j.benchmarks.core.result.Measurement;
+import org.eclipse.rdf4j.benchmarks.core.result.MixRecord;
 import org.eclipse.rdf4j.benchmarks.core.result.RunMetadata;
 import org.eclipse.rdf4j.benchmarks.core.result.RunReport;
 import org.eclipse.rdf4j.benchmarks.core.result.ValidationRecord;
@@ -73,6 +74,7 @@ public final class Comparison {
 		appendRuns(out, reports);
 		appendValidation(out, reports);
 		appendLoads(out, reports, multipleRuns);
+		appendMixes(out, reports, multipleRuns, baseline);
 
 		Map<String, List<Row>> byWorkload = new TreeMap<>();
 		for (Row r : rows) {
@@ -164,19 +166,99 @@ public final class Comparison {
 		for (NamedReport nr : reports) {
 			for (LoadRecord l : nr.report().loads()) {
 				lines.add("| " + (multipleRuns ? nr.name() + " / " : "") + l.target() + " | " + l.workload() + " | "
-						+ (l.reused() ? "reused cached store | | | "
-								: String.format(Locale.ROOT, "%,d | %,d | %,d | ", l.statements(),
-										l.loadMillis(), l.commitMillis()))
+						+ (l.reused() ? "reused cached store | | | | | "
+								: String.format(Locale.ROOT, "%,d | %,d | %,d | %s | %s | ", l.statements(),
+										l.loadMillis(), l.commitMillis(), millis(l.readyMillis()),
+										millis(l.reopenMillis())))
 						+ (l.sizeOnDiskBytes() < 0 ? "" : String.format(Locale.ROOT, "%,.1f MiB",
 								l.sizeOnDiskBytes() / (1024d * 1024d)))
 						+ " |");
 			}
 		}
 		if (!lines.isEmpty()) {
-			out.append("## Initial loads (single run, before validation)\n\n")
-					.append("| target | workload | statements | load ms | commit ms | size |\n")
-					.append("|---|---|---:|---:|---:|---:|\n");
+			out.append("## Loads\n\n")
+					.append("| target | workload | statements | load ms | commit ms | ready ms | reopen ms | size |\n")
+					.append("|---|---|---:|---:|---:|---:|---:|---:|\n");
 			lines.forEach(l -> out.append(l).append('\n'));
+			out.append('\n');
+		}
+	}
+
+	private static String millis(long ms) {
+		return ms < 0 ? "–" : String.format(Locale.ROOT, "%,d", ms);
+	}
+
+	/**
+	 * One section per workload and mix: QMpH per target and client count (ratio to the baseline column with the same
+	 * client count; above 1 is faster), then the mean and p95 latency per query.
+	 */
+	private static void appendMixes(StringBuilder out, List<NamedReport> reports, boolean multipleRuns,
+			String baseline) {
+		record Key(String workload, String mix) {
+		}
+		Map<Key, List<String[]>> columnsByMix = new LinkedHashMap<>();
+		Map<Key, List<MixRecord>> recordsByMix = new LinkedHashMap<>();
+		for (NamedReport nr : reports) {
+			for (MixRecord m : nr.report().mixRuns()) {
+				Key key = new Key(m.workload(), m.mix());
+				recordsByMix.computeIfAbsent(key, k -> new ArrayList<>()).add(m);
+				columnsByMix.computeIfAbsent(key, k -> new ArrayList<>())
+						.add(new String[] { (multipleRuns ? nr.name() + " / " : "") + m.target(), nr.name() });
+			}
+		}
+		for (Map.Entry<Key, List<MixRecord>> e : recordsByMix.entrySet()) {
+			List<MixRecord> records = e.getValue();
+			List<String[]> labels = columnsByMix.get(e.getKey());
+			out.append("## Mix: ").append(e.getKey().workload()).append(" — ").append(e.getKey().mix())
+					.append("\n\n");
+			String baseLabel = baseline != null ? baseline : labels.get(0)[0];
+			out.append("Baseline: ").append(baseLabel)
+					.append(". Ratio = QMpH / baseline QMpH at the same client count (above 1 is faster).\n\n");
+			out.append("| target | clients | mixes | wall s | QMpH | ratio | status |\n")
+					.append("|---|---:|---:|---:|---:|---:|---|\n");
+			for (int i = 0; i < records.size(); i++) {
+				MixRecord m = records.get(i);
+				MixRecord base = null;
+				for (int j = 0; j < records.size(); j++) {
+					String[] l = labels.get(j);
+					if ((l[0].equals(baseLabel) || records.get(j).target().equals(baseLabel))
+							&& records.get(j).clients() == m.clients()) {
+						base = records.get(j);
+						break;
+					}
+				}
+				out.append("| ").append(labels.get(i)[0]).append(" | ").append(m.clients()).append(" | ")
+						.append(m.mixes()).append(" | ")
+						.append(String.format(Locale.ROOT, "%,.1f", m.wallMillis() / 1000d)).append(" | ")
+						.append(String.format(Locale.ROOT, "%,.0f", m.qmph())).append(" | ")
+						.append(base == null || base == m || base.qmph() <= 0 ? ""
+								: String.format(Locale.ROOT, "**%.2f×**", m.qmph() / base.qmph()))
+						.append(" | ").append(m.status())
+						.append(m.detail() == null ? "" : ": " + m.detail().replace("|", "\\|"))
+						.append(" |\n");
+			}
+			out.append("\nMean (p95) latency per query in ms:\n\n| query |");
+			for (int i = 0; i < records.size(); i++) {
+				out.append(' ').append(labels.get(i)[0]).append(" (").append(records.get(i).clients()).append(") |");
+			}
+			out.append("\n|---|").append("---:|".repeat(records.size())).append('\n');
+			Set<String> queries = new LinkedHashSet<>();
+			records.forEach(m -> m.operations().forEach(o -> queries.add(o.query())));
+			for (String q : queries) {
+				out.append("| ").append(q).append(" |");
+				for (MixRecord m : records) {
+					MixRecord.OperationStats o = m.operations().stream().filter(x -> x.query().equals(q))
+							.findFirst().orElse(null);
+					out.append(' ')
+							.append(o == null ? "–"
+									: format(o.meanMillis()) + " (" + format(o.p95Millis()) + ")"
+											+ (o.timeouts() + o.errors() > 0
+													? " " + (o.timeouts() + o.errors()) + " failed"
+													: ""))
+							.append(" |");
+				}
+				out.append('\n');
+			}
 			out.append('\n');
 		}
 	}

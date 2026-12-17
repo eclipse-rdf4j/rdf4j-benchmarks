@@ -30,7 +30,9 @@ AI Disclosure: This file was largely generated with Claude Code (Claude Opus 5.5
 		<module>workload-themes</module>
 		<module>workload-datagovbe</module>
 		<module>workload-bsbm</module>
+		<module>workload-sparqloscope</module>
 		<module>report</module>
+		<module>runner-scenario</module>
 		<module>runner-jmh</module>
 	</modules>
 
@@ -111,7 +113,17 @@ AI Disclosure: This file was largely generated with Claude Code (Claude Opus 5.5
 			</dependency>
 			<dependency>
 				<groupId>${project.groupId}</groupId>
+				<artifactId>rdf4j-benchmarks-workload-sparqloscope</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>${project.groupId}</groupId>
 				<artifactId>rdf4j-benchmarks-report</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>${project.groupId}</groupId>
+				<artifactId>rdf4j-benchmarks-runner-scenario</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 		</dependencies>
